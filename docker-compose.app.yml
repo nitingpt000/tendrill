@@ -1,0 +1,49 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    image: tendrill/api:local
+    container_name: tendrill-api
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+      LOG_LEVEL: info
+      DATABASE_URL: postgresql://tendril:tendril@postgres:5432/tendril?schema=public
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET:-development-only-change-me}
+      JWT_ISSUER: tendril.fi
+      JWT_AUDIENCE: tendril-app
+      SIWE_DOMAIN: localhost:3000
+      RPC_URL: ${RPC_URL:-http://host.docker.internal:8545}
+      CHAIN_ID: ${CHAIN_ID:-31611}
+      VAULT_BTC_ADDRESS: ${VAULT_BTC_ADDRESS:-0x000000000000000000000000000000000000bbbb}
+      VAULT_MEZO_ADDRESS: ${VAULT_MEZO_ADDRESS:-0x000000000000000000000000000000000000cccc}
+      VOTE_ROUTER_ADDRESS: ${VOTE_ROUTER_ADDRESS:-0x000000000000000000000000000000000000dddd}
+      BRIBE_MARKET_ADDRESS: ${BRIBE_MARKET_ADDRESS:-0x000000000000000000000000000000000000eeee}
+      MERKLE_DISTRIBUTOR_ADDRESS: ${MERKLE_DISTRIBUTOR_ADDRESS:-0x000000000000000000000000000000000000ffff}
+      GOLDSKY_WEBHOOK_SECRET: ${GOLDSKY_WEBHOOK_SECRET:-dev-only-replace-me}
+    ports:
+      - "3001:3001"
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    image: tendrill/web:local
+    container_name: tendrill-web
+    depends_on:
+      - api
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      NEXT_PUBLIC_API_URL: http://localhost:3001/v1
+    ports:
+      - "3000:3000"
+    restart: unless-stopped
