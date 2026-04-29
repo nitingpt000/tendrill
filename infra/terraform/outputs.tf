@@ -1,29 +1,39 @@
-output "vpc_id" {
-  description = "VPC id."
-  value       = module.network.vpc_id
+output "network_id" {
+  description = "VPC network self-link."
+  value       = module.network.network_id
 }
 
-output "alb_dns_name" {
-  description = "Public DNS name of the API Application Load Balancer."
-  value       = module.ecs.alb_dns_name
+output "api_url" {
+  description = "Public HTTPS URL of the API Cloud Run service."
+  value       = module.cloud_run.api_url
 }
 
-output "api_repository_url" {
-  description = "ECR repository URL for the API image."
-  value       = module.ecr.api_repository_url
+output "api_image_base" {
+  description = "Artifact Registry image base for the API (push :tag here)."
+  value       = module.artifact_registry.api_image_base
 }
 
-output "web_repository_url" {
-  description = "ECR repository URL for the web image."
-  value       = module.ecr.web_repository_url
+output "web_image_base" {
+  description = "Artifact Registry image base for the web app."
+  value       = module.artifact_registry.web_image_base
 }
 
-output "rds_endpoint" {
-  description = "RDS Postgres endpoint."
-  value       = module.database.endpoint
+output "cloudsql_connection_name" {
+  description = "Cloud SQL instance connection name (project:region:instance)."
+  value       = module.database.instance_connection_name
 }
 
-output "redis_endpoint" {
-  description = "ElastiCache Redis primary endpoint."
-  value       = module.cache.endpoint
+output "cloudsql_private_ip" {
+  description = "Cloud SQL private IP address."
+  value       = module.database.private_ip
+}
+
+output "redis_host" {
+  description = "Memorystore Redis host."
+  value       = module.cache.host
+}
+
+output "redis_port" {
+  description = "Memorystore Redis port."
+  value       = module.cache.port
 }

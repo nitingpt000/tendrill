@@ -1,68 +1,79 @@
-resource "aws_db_subnet_group" "this" {
-  name       = "${var.name_prefix}-db-subnets"
-  subnet_ids = var.private_subnet_ids
+resource "random_id" "instance_suffix" {
+  byte_length = 2
+}
 
-  tags = {
-    Name = "${var.name_prefix}-db-subnets"
+resource "google_sql_database_instance" "this" {
+  project          = var.project_id
+  name             = "${var.name_prefix}-pg-${random_id.instance_suffix.hex}"
+  region           = var.region
+  database_version = "POSTGRES_16"
+
+  deletion_protection = false
+
+  settings {
+    tier              = var.tier
+    availability_type = "ZONAL"
+    disk_size         = var.disk_size_gb
+    disk_type         = "PD_SSD"
+    disk_autoresize   = true
+
+    backup_configuration {
+      enabled                        = true
+      point_in_time_recovery_enabled = true
+      start_time                     = "03:00"
+    }
+
+    ip_configuration {
+      ipv4_enabled    = false
+      private_network = var.network_id
+    }
+
+    database_flags {
+      name  = "max_connections"
+      value = "100"
+    }
+
+    insights_config {
+      query_insights_enabled  = true
+      record_application_tags = false
+      record_client_address   = false
+    }
+  }
+
+  # Cloud SQL via private IP requires the service-networking peering to be
+  # in place before the instance can be created.
+  depends_on = [var.private_vpc_connection]
+}
+
+resource "google_sql_database" "app" {
+  project  = var.project_id
+  name     = var.db_name
+  instance = google_sql_database_instance.this.name
+}
+
+resource "google_sql_user" "app" {
+  project  = var.project_id
+  name     = var.db_username
+  instance = google_sql_database_instance.this.name
+  password = var.db_password
+}
+
+resource "google_secret_manager_secret" "db_url" {
+  project   = var.project_id
+  secret_id = "${var.name_prefix}-database-url"
+
+  replication {
+    auto {}
   }
 }
 
-resource "aws_security_group" "db" {
-  name        = "${var.name_prefix}-db"
-  description = "Postgres access from the app tier"
-  vpc_id      = var.vpc_id
-
-  egress {
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
-    cidr_blocks = ["0.0.0.0/0"]
-  }
-
-  tags = {
-    Name = "${var.name_prefix}-db-sg"
-  }
-}
-
-resource "aws_db_instance" "this" {
-  identifier                 = "${var.name_prefix}-postgres"
-  engine                     = "postgres"
-  engine_version             = "16.3"
-  instance_class             = var.instance_class
-  allocated_storage          = var.allocated_storage_gb
-  storage_type               = "gp3"
-  storage_encrypted          = true
-  db_name                    = var.db_name
-  username                   = var.db_username
-  password                   = var.db_password
-  db_subnet_group_name       = aws_db_subnet_group.this.name
-  vpc_security_group_ids     = [aws_security_group.db.id]
-  publicly_accessible        = false
-  skip_final_snapshot        = true
-  deletion_protection        = false
-  apply_immediately          = true
-  backup_retention_period    = 7
-  multi_az                   = false
-  auto_minor_version_upgrade = true
-
-  tags = {
-    Name = "${var.name_prefix}-postgres"
-  }
-}
-
-resource "aws_secretsmanager_secret" "db_url" {
-  name        = "${var.name_prefix}-database-url"
-  description = "Postgres connection string for the Tendrill API"
-}
-
-resource "aws_secretsmanager_secret_version" "db_url" {
-  secret_id = aws_secretsmanager_secret.db_url.id
-  secret_string = format(
-    "postgresql://%s:%s@%s:%d/%s?schema=public&sslmode=require",
+resource "google_secret_manager_secret_version" "db_url" {
+  secret = google_secret_manager_secret.db_url.id
+  secret_data = format(
+    "postgresql://%s:%s@%s:5432/%s?schema=public",
     var.db_username,
     var.db_password,
-    aws_db_instance.this.address,
-    aws_db_instance.this.port,
+    google_sql_database_instance.this.private_ip_address,
     var.db_name,
   )
 }

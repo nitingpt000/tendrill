@@ -1,16 +1,17 @@
-output "endpoint" {
-  value = aws_db_instance.this.address
+output "instance_name" {
+  value = google_sql_database_instance.this.name
 }
 
-output "port" {
-  value = aws_db_instance.this.port
+output "instance_connection_name" {
+  description = "project:region:instance — for Cloud SQL Auth Proxy / Cloud Run connectors."
+  value       = google_sql_database_instance.this.connection_name
 }
 
-output "security_group_id" {
-  value = aws_security_group.db.id
+output "private_ip" {
+  value = google_sql_database_instance.this.private_ip_address
 }
 
-output "connection_string_arn" {
-  description = "Secrets Manager ARN holding the DATABASE_URL."
-  value       = aws_secretsmanager_secret.db_url.arn
+output "connection_string_secret_id" {
+  description = "Secret Manager secret id holding the DATABASE_URL."
+  value       = google_secret_manager_secret.db_url.secret_id
 }

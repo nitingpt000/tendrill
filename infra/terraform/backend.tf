@@ -1,12 +1,10 @@
-# Remote state. Uncomment and fill in once an S3 bucket + DynamoDB lock table
-# exist (see infra/terraform/README.md for the bootstrap script).
+# Remote state. Uncomment and fill in once a GCS bucket exists (see
+# infra/terraform/README.md for the one-shot bootstrap script). GCS handles
+# locking natively, so no separate lock table is needed.
 #
 # terraform {
-#   backend "s3" {
-#     bucket         = "tendrill-terraform-state"
-#     key            = "tendrill/${terraform.workspace}/terraform.tfstate"
-#     region         = "us-east-1"
-#     dynamodb_table = "tendrill-terraform-locks"
-#     encrypt        = true
+#   backend "gcs" {
+#     bucket = "tendrill-terraform-state"
+#     prefix = "tendrill/${terraform.workspace}"
 #   }
 # }

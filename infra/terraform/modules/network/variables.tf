@@ -1,14 +1,26 @@
+variable "project_id" {
+  type = string
+}
+
 variable "name_prefix" {
-  description = "Prefix applied to every resource name (e.g. tendrill-dev)."
+  type = string
+}
+
+variable "region" {
+  type = string
+}
+
+variable "subnet_cidr" {
+  description = "CIDR block for the primary subnet."
   type        = string
 }
 
-variable "vpc_cidr" {
-  description = "CIDR block for the VPC."
+variable "vpc_connector_cidr" {
+  description = "CIDR block (/28) for the Serverless VPC Access connector."
   type        = string
 }
 
-variable "azs" {
-  description = "Availability zones to place subnets in."
-  type        = list(string)
+variable "private_services_cidr" {
+  description = "CIDR block reserved for Cloud SQL via service networking."
+  type        = string
 }

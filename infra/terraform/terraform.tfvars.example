@@ -1,17 +1,23 @@
 environment = "dev"
-aws_region  = "us-east-1"
+project_id  = "tendrill-dev"
+region      = "us-central1"
 
-vpc_cidr = "10.42.0.0/16"
-azs      = ["us-east-1a", "us-east-1b"]
+subnet_cidr           = "10.42.0.0/20"
+vpc_connector_cidr    = "10.42.16.0/28"
+private_services_cidr = "10.43.0.0/16"
 
-db_instance_class       = "db.t4g.micro"
-db_allocated_storage_gb = 20
-redis_node_type         = "cache.t4g.micro"
+db_tier         = "db-f1-micro"
+db_disk_size_gb = 20
 
-api_image_tag      = "latest"
-api_desired_count  = 1
-api_cpu            = 512
-api_memory         = 1024
+redis_tier           = "BASIC"
+redis_memory_size_gb = 1
+
+api_image_tag     = "latest"
+api_min_instances = 0
+api_max_instances = 4
+api_cpu           = "1"
+api_memory        = "1Gi"
+api_allow_public  = true
 
 # Set these via -var, environment variables (TF_VAR_*), or a tfvars file kept
 # OUT of git — never commit real secrets.

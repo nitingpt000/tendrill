@@ -1,11 +1,9 @@
-provider "aws" {
-  region = var.aws_region
+provider "google" {
+  project = var.project_id
+  region  = var.region
+}
 
-  default_tags {
-    tags = {
-      Project     = "tendrill"
-      Environment = var.environment
-      ManagedBy   = "terraform"
-    }
-  }
+provider "google-beta" {
+  project = var.project_id
+  region  = var.region
 }

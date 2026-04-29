@@ -1,15 +1,12 @@
-output "endpoint" {
-  value = aws_elasticache_replication_group.this.primary_endpoint_address
+output "host" {
+  value = google_redis_instance.this.host
 }
 
 output "port" {
-  value = aws_elasticache_replication_group.this.port
+  value = google_redis_instance.this.port
 }
 
-output "security_group_id" {
-  value = aws_security_group.cache.id
-}
-
-output "connection_string_arn" {
-  value = aws_secretsmanager_secret.redis_url.arn
+output "connection_string_secret_id" {
+  description = "Secret Manager secret id holding the REDIS_URL."
+  value       = google_secret_manager_secret.redis_url.secret_id
 }
