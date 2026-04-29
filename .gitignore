@@ -31,5 +31,8 @@ pnpm-debug.log*
 # claude code local settings
 .claude/settings.local.json
 
+# design reference scratchpad (not part of the source)
+referenc_files/
+
 # coverage
 coverage/
