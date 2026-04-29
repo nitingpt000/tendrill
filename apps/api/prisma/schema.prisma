@@ -1,0 +1,262 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum BribeStatus {
+  ACTIVE
+  SETTLING
+  SETTLED
+  REFUNDED
+
+  @@map("bribe_status")
+}
+
+enum EpochStatus {
+  ACTIVE
+  SETTLING
+  DISTRIBUTED
+
+  @@map("epoch_status")
+}
+
+enum VaultUnderlying {
+  veBTC
+  veMEZO
+
+  @@map("vault_underlying")
+}
+
+model Vault {
+  symbol            String          @id @db.VarChar(16)
+  address           String          @unique @db.VarChar(42)
+  underlying        VaultUnderlying
+  performanceFeeBps Int             @default(500) @map("performance_fee_bps")
+  createdAtBlock    BigInt          @default(0) @map("created_at_block")
+  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz()
+
+  epochStates    VaultEpochState[]
+  receiptBalances ReceiptTokenBalance[]
+
+  @@map("vaults")
+}
+
+model VaultEpochState {
+  vaultSymbol     String  @map("vault_symbol") @db.VarChar(16)
+  epoch           Int
+  tvlUnderlying   Decimal @map("tvl_underlying") @db.Decimal(78, 18)
+  tvlUsd          Decimal @map("tvl_usd") @db.Decimal(78, 2)
+  aprTotal        Float   @map("apr_total")
+  aprEmissions   Float   @map("apr_emissions")
+  aprBribes      Float   @map("apr_bribes")
+  aprFees        Float   @map("apr_fees")
+  yieldUnderlying Decimal @default(0) @map("yield_underlying") @db.Decimal(78, 18)
+  yieldUsd        Decimal @default(0) @map("yield_usd") @db.Decimal(78, 2)
+
+  vault Vault @relation(fields: [vaultSymbol], references: [symbol], onDelete: Cascade)
+
+  @@id([vaultSymbol, epoch])
+  @@index([epoch], map: "vault_epoch_state_epoch_idx")
+  @@map("vault_epoch_state")
+}
+
+model VaultProjection {
+  vaultSymbol     String   @map("vault_symbol") @db.VarChar(16)
+  epoch           Int
+  expectedApr     Float    @map("expected_apr")
+  confidenceLow   Float    @map("confidence_low")
+  confidenceHigh  Float    @map("confidence_high")
+  computedAt      DateTime @default(now()) @map("computed_at") @db.Timestamptz()
+  solverInputHash String   @map("solver_input_hash")
+  ipfsCid         String   @map("ipfs_cid")
+
+  @@id([vaultSymbol, epoch])
+  @@map("vault_projections")
+}
+
+model Gauge {
+  address        String   @id @db.VarChar(42)
+  name           String
+  tokens         String[]
+  whitelisted    Boolean  @default(true)
+  tvlUsd         Decimal  @default(0) @map("tvl_usd") @db.Decimal(78, 2)
+  volume24hUsd   Decimal  @default(0) @map("volume_24h_usd") @db.Decimal(78, 2)
+  fees7dUsd      Decimal  @default(0) @map("fees_7d_usd") @db.Decimal(78, 2)
+  voteRate       Decimal  @default(0) @map("vote_rate") @db.Decimal(20, 10)
+  createdAtBlock BigInt   @default(0) @map("created_at_block")
+
+  epochStates GaugeEpochState[]
+  bribes      Bribe[]
+
+  @@index([whitelisted], map: "gauges_whitelisted_idx")
+  @@map("gauges")
+}
+
+model GaugeEpochState {
+  gaugeAddress     String  @map("gauge_address") @db.VarChar(42)
+  epoch            Int
+  tvlUsd           Decimal @map("tvl_usd") @db.Decimal(78, 2)
+  emissionsUsd     Decimal @map("emissions_usd") @db.Decimal(78, 2)
+  feesUsd          Decimal @map("fees_usd") @db.Decimal(78, 2)
+  bribesUsd        Decimal @map("bribes_usd") @db.Decimal(78, 2)
+  tendrilVotePct   Float   @map("tendril_vote_pct")
+  aprTotal         Float   @map("apr_total")
+  aprEmissions     Float   @map("apr_emissions")
+  aprBribes        Float   @map("apr_bribes")
+  aprFees          Float   @map("apr_fees")
+
+  gauge Gauge @relation(fields: [gaugeAddress], references: [address], onDelete: Cascade)
+
+  @@id([gaugeAddress, epoch])
+  @@index([epoch], map: "gauge_epoch_state_epoch_idx")
+  @@map("gauge_epoch_state")
+}
+
+model Bribe {
+  id             String      @id @db.VarChar(32)
+  gaugeAddress   String      @map("gauge_address") @db.VarChar(42)
+  briberAddress  String      @map("briber_address") @db.VarChar(42)
+  tokenAddress   String      @map("token_address") @db.VarChar(42)
+  tokenSymbol    String      @map("token_symbol") @db.VarChar(16)
+  amount         Decimal     @db.Decimal(78, 18)
+  amountUsd      Decimal     @map("amount_usd") @db.Decimal(78, 2)
+  startEpoch     Int         @map("start_epoch")
+  endEpoch       Int         @map("end_epoch")
+  protocolFeeBps Int         @map("protocol_fee_bps")
+  status         BribeStatus
+  txHash         String      @map("tx_hash") @db.VarChar(66)
+  createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz()
+
+  gauge Gauge @relation(fields: [gaugeAddress], references: [address])
+
+  @@index([gaugeAddress], map: "bribes_gauge_idx")
+  @@index([briberAddress], map: "bribes_briber_idx")
+  @@index([status], map: "bribes_status_idx")
+  @@index([startEpoch, endEpoch], map: "bribes_epoch_range_idx")
+  @@map("bribes")
+}
+
+model Epoch {
+  number                    Int         @id
+  startsAt                  DateTime    @map("starts_at") @db.Timestamptz()
+  endsAt                    DateTime    @map("ends_at") @db.Timestamptz()
+  status                    EpochStatus
+  totalTendrilVotes         Decimal?    @map("total_tendril_votes") @db.Decimal(78, 18)
+  totalEmissionsCapturedUsd Decimal?    @map("total_emissions_captured_usd") @db.Decimal(78, 2)
+  totalBribesReceivedUsd    Decimal?    @map("total_bribes_received_usd") @db.Decimal(78, 2)
+  totalFeesCollectedUsd     Decimal?    @map("total_fees_collected_usd") @db.Decimal(78, 2)
+  merkleRoot                String?     @map("merkle_root") @db.VarChar(66)
+  solverInputHash           String?     @map("solver_input_hash") @db.VarChar(66)
+  solverOutputHash          String?     @map("solver_output_hash") @db.VarChar(66)
+  ipfsInputCid              String?     @map("ipfs_input_cid")
+  ipfsOutputCid             String?     @map("ipfs_output_cid")
+  ipfsTreeCid               String?     @map("ipfs_tree_cid")
+  settledAt                 DateTime?   @map("settled_at") @db.Timestamptz()
+
+  merkleLeaves      MerkleLeaf[]
+  voteAllocations   EpochVoteAllocation[]
+
+  @@map("epochs")
+}
+
+model EpochVoteAllocation {
+  epoch        Int
+  gaugeAddress String  @map("gauge_address") @db.VarChar(42)
+  votes        Decimal @db.Decimal(78, 18)
+  votePct      Float   @map("vote_pct")
+
+  epochRecord Epoch @relation(fields: [epoch], references: [number], onDelete: Cascade)
+
+  @@id([epoch, gaugeAddress])
+  @@index([epoch], map: "epoch_vote_alloc_epoch_idx")
+  @@map("epoch_vote_allocations")
+}
+
+model MerkleLeaf {
+  epoch       Int
+  address     String    @db.VarChar(42)
+  amountBtc   Decimal   @default(0) @map("amount_btc") @db.Decimal(78, 18)
+  amountMusd  Decimal   @default(0) @map("amount_musd") @db.Decimal(78, 18)
+  leafIndex   BigInt    @map("leaf_index")
+  proof       String[]
+  claimed     Boolean   @default(false)
+  claimedAt   DateTime? @map("claimed_at") @db.Timestamptz()
+  claimTxHash String?   @map("claim_tx_hash") @db.VarChar(66)
+
+  epochRecord Epoch @relation(fields: [epoch], references: [number], onDelete: Cascade)
+
+  @@id([epoch, address])
+  @@index([address], map: "merkle_leaves_address_idx")
+  @@index([claimed], map: "merkle_leaves_claimed_idx")
+  @@map("merkle_leaves")
+}
+
+model ReceiptTokenBalance {
+  vaultSymbol    String   @map("vault_symbol") @db.VarChar(16)
+  holderAddress  String   @map("holder_address") @db.VarChar(42)
+  balance        Decimal  @default(0) @db.Decimal(78, 18)
+  valueUsd       Decimal  @default(0) @map("value_usd") @db.Decimal(78, 2)
+  acquiredAt     DateTime @default(now()) @map("acquired_at") @db.Timestamptz()
+  updatedAtBlock BigInt   @default(0) @map("updated_at_block")
+  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
+
+  vault Vault @relation(fields: [vaultSymbol], references: [symbol])
+
+  @@id([vaultSymbol, holderAddress])
+  @@index([holderAddress], map: "receipt_balances_holder_idx")
+  @@map("receipt_token_balances")
+}
+
+model PositionEpochYield {
+  vaultSymbol   String  @map("vault_symbol") @db.VarChar(16)
+  holderAddress String  @map("holder_address") @db.VarChar(42)
+  epoch         Int
+  yieldBtc      Decimal @default(0) @map("yield_btc") @db.Decimal(78, 18)
+  yieldMusd     Decimal @default(0) @map("yield_musd") @db.Decimal(78, 18)
+  topGauge      String? @map("top_gauge") @db.VarChar(42)
+  topGaugeName  String? @map("top_gauge_name")
+  topGaugePct   Float?  @map("top_gauge_pct")
+
+  @@id([vaultSymbol, holderAddress, epoch])
+  @@index([holderAddress, epoch], map: "position_epoch_yield_holder_idx")
+  @@map("position_epoch_yields")
+}
+
+model VotePreference {
+  address    String   @id @db.VarChar(42)
+  exclusions String[] @default([])
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
+
+  @@map("vote_preferences")
+}
+
+model SolverRun {
+  id            BigInt   @id @default(autoincrement())
+  epoch         Int
+  inputHash     String   @map("input_hash") @db.VarChar(66)
+  outputHash    String   @map("output_hash") @db.VarChar(66)
+  durationMs    Int      @map("duration_ms")
+  ipfsInputCid  String   @map("ipfs_input_cid")
+  ipfsOutputCid String   @map("ipfs_output_cid")
+  ranAt         DateTime @default(now()) @map("ran_at") @db.Timestamptz()
+  ranBy         String   @map("ran_by") @db.VarChar(64)
+
+  @@unique([epoch, inputHash], map: "solver_runs_epoch_input_uq")
+  @@index([epoch], map: "solver_runs_epoch_idx")
+  @@map("solver_runs")
+}
+
+model AuthNonce {
+  nonce      String    @id @db.VarChar(64)
+  address    String    @db.VarChar(42)
+  issuedAt   DateTime  @default(now()) @map("issued_at") @db.Timestamptz()
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz()
+  consumedAt DateTime? @map("consumed_at") @db.Timestamptz()
+
+  @@index([address, expiresAt], map: "auth_nonces_address_expiry_idx")
+  @@map("auth_nonces")
+}
